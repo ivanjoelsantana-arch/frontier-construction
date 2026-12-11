@@ -1,0 +1,15 @@
+# scratch photo work: keep only the 19 chosen source photos (needed by photos.mjs to rebuild)
+work/*
+!work/frontier/
+work/frontier/*
+!work/frontier/src/
+# the built site in dist/frontier is committed: Vercel serves it as-is
+dist/*
+!dist/frontier/
+# kit stock videos (not used by this site)
+stock/
+.vercel
+.env
+.env.local
+node_modules/
+.DS_Store
