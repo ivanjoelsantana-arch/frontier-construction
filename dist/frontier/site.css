@@ -151,8 +151,8 @@ html.is-ready .rise.d1{transition-delay:.25s}html.is-ready .rise.d2{transition-d
 .stars svg{width:13px;height:13px;fill:currentColor}
 .scrollcue{display:flex;align-items:center;gap:12px}
 .scrollcue i{position:relative;width:1px;height:38px;background:var(--hair2);overflow:hidden}
-.scrollcue i::after{content:"";position:absolute;left:0;top:-40%;width:1px;height:40%;background:var(--accent);animation:cue 2.2s var(--ease) infinite}
-@keyframes cue{to{top:110%}}
+.scrollcue i::after{content:"";position:absolute;left:0;top:0;width:1px;height:40%;background:var(--accent);transform:translateY(-100%);animation:cue 2.2s var(--ease) infinite}
+@keyframes cue{from{transform:translateY(-100%)}to{transform:translateY(275%)}}
 
 /* ---------- ticker ---------- */
 .ticker{position:relative;z-index:5;background:var(--bg);border-block:1px solid var(--hair);overflow:hidden;padding:24px 0;white-space:nowrap}
@@ -376,8 +376,7 @@ footer.site>.wrap{position:relative;z-index:2}
 .fcols .tag{font-family:var(--serif);font-style:italic;font-size:30px;line-height:1.1;margin-top:22px;color:var(--ink)}
 .fbot{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-top:26px;border-top:1px solid var(--hair);font-size:13px;color:var(--dim)}
 .fpart{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
-.fpart i{position:absolute;bottom:-10px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent);opacity:0;animation:float linear infinite}
-@keyframes float{0%{transform:translate3d(0,0,0);opacity:0}12%{opacity:var(--o,.7)}70%{opacity:calc(var(--o,.7) * .6)}100%{transform:translate3d(var(--dx,20px),calc(-1 * var(--h,420px)),0);opacity:0}}
+.fpart i{position:absolute;bottom:-10px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent);opacity:0} /* motion: Web Animations in builder.js */
 footer.site .footfx .aurora{opacity:.6;bottom:-58%}
 
 /* mobile action bar */
@@ -487,3 +486,69 @@ body{cursor:auto}
   .map-unlock{justify-content:flex-start;padding:14px}
   .map-card{position:relative;left:auto;bottom:auto;width:auto;margin:0;border-radius:0;border:0;border-top:1px solid var(--hair);backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg2)}
 }
+
+/* ---- looping animations rest while their section is off screen (.zz set in builder.js) ---- */
+.zz .hero-zoom img,.zz .scrollcue i::after,.zz .ticker-track,.zz .footfx>*,.zz .map-pin .ring{animation-play-state:paused}
+
+/* ---- scroll progress bar: the engine sets its width on every scroll event (a repaint each time);
+   where the browser supports scroll timelines, pin the width and drive it on the compositor instead ---- */
+@supports (animation-timeline: scroll()) {
+  .sprog{width:100%!important;transform-origin:0 50%;transform:scaleX(0);animation:sprogGrow linear both;animation-timeline:scroll(root)}
+  @keyframes sprogGrow{to{transform:scaleX(1)}}
+}
+
+/* ---- work hint wording ---- */
+.hint .h-t{display:none}
+html.touch .hint .h-t{display:inline}html.touch .hint .h-d{display:none}
+
+/* ==== touch (iPad, phones): compositor-only motion ====
+   Safari runs native scrolling and CSS/Web Animations at up to 120Hz but holds scripted frames
+   near 60fps, so on touch everything that moves is either native scroll or a compositor animation,
+   and full-screen blend modes / big blur filters (GPU work every frame) are swapped for flat equivalents. */
+.hero-wrap{position:relative}
+html.touch .grain{display:none}
+html.touch .grade{mix-blend-mode:normal}
+html.touch .btn{will-change:auto}
+html.touch .btn-ghost{backdrop-filter:none;-webkit-backdrop-filter:none;background:color-mix(in oklch,var(--bg) 55%,transparent)}
+
+/* nav: keep its height fixed and slide the contents instead of animating padding (no relayout on scroll) */
+html.touch nav,html.touch nav.solid{padding-top:12px;padding-bottom:12px;transition:background .4s,border-color .4s}
+html.touch nav>*{transition:transform .5s var(--ease)}
+html.touch nav:not(.solid)>*{transform:translateY(10px)}
+html.touch nav::before{height:330%}
+@media (max-width:820px){html.touch nav:not(.solid)>*{transform:translateY(4px)}}
+
+/* hero: sticky pin + scroll-driven frame-down, transform/opacity only (threaded in Safari 26+, Chrome) */
+@supports (animation-timeline: view()) {
+  html.touch .hero-wrap{height:175svh;view-timeline-name:--hero;view-timeline-axis:block}
+  html.touch .hero{position:sticky;top:0}
+  html.touch .hero-media{inset:-28px;border-radius:30px;will-change:transform;animation:heroFrame linear both;animation-timeline:--hero;animation-range:contain 0% contain 100%}
+  html.touch #heroIn{will-change:transform,opacity;animation:heroText linear both;animation-timeline:--hero;animation-range:contain 0% contain 100%}
+  html.touch .hero-foot .wrap{animation:heroFade linear both;animation-timeline:--hero;animation-range:contain 0% contain 100%}
+  html.touch .hero-shade{animation:heroShade linear both;animation-timeline:--hero;animation-range:contain 0% contain 100%}
+}
+@keyframes heroFrame{to{transform:scale(.86)}}
+@keyframes heroText{to{transform:translate3d(0,-110px,0);opacity:0}}
+@keyframes heroFade{to{opacity:0}}
+@keyframes heroShade{to{opacity:.35}}
+
+/* work: native swipe with snapping instead of the scripted pinned pan */
+html.touch .hpin{overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:var(--pad);-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
+html.touch .hpin::-webkit-scrollbar{display:none}
+html.touch .htrack{will-change:auto}
+html.touch .wp{scroll-snap-align:start}
+html.touch .hprog{display:none}
+
+/* process: cross-fade photos (clip-path wipes repaint the whole image every frame) */
+html.touch .proc-media img{clip-path:none;opacity:0;transform:scale(1.06);transition:opacity .9s var(--ease),transform 1.4s var(--ease)}
+html.touch .proc-media img.on,html.touch .proc-media img.past{opacity:1;transform:none}
+
+/* services: no sticky hover after a tap */
+html.touch .svc-row:hover::before{opacity:0}
+html.touch .svc-row:hover>*:not(.go){transform:none}
+html.touch .svc-row:hover .go{background:none;border-color:var(--hair2);transform:none}
+
+/* footer aurora: same glow without a 52px live blur filter */
+html.touch footer.site .footfx .aurora{filter:none;background:
+  radial-gradient(52% 72% at 28% 100%,var(--accent),color-mix(in oklch,var(--accent) 45%,transparent) 34%,color-mix(in oklch,var(--accent) 12%,transparent) 58%,transparent 76%),
+  radial-gradient(46% 64% at 72% 100%,var(--accent),color-mix(in oklch,var(--accent) 45%,transparent) 34%,color-mix(in oklch,var(--accent) 12%,transparent) 58%,transparent 76%)}

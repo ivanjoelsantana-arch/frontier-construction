@@ -15,7 +15,7 @@ const tall = (k) => ['w-envirotech', 'w-sandpiper'].includes(k);
 export const page = (c) => {
   const b = c.biz, R = Object.fromEntries(c.reviews.map((r) => [r.id, r]));
   const MAPQ = `${b.name.replace(/\.$/, '')}, ${b.street}, ${b.city}, ${b.region} ${b.postal}`;
-  const img = (k, extra = '') => `<img src="assets/${k}.jpg" alt="${c.images[k]?.alt || ''}" ${extra}>`;
+  const img = (k, extra = '') => `<img src="assets/${k}.jpg" alt="${c.images[k]?.alt || ''}" decoding="async" ${extra}>`;
   const srcLabel = (r) => (r.source === 'Facebook' ? 'Facebook recommendation' : 'Google review');
 
   const jsonld = {
@@ -42,7 +42,9 @@ export const page = (c) => {
 <link rel="stylesheet" href="site.css">
 <style>:root{--bg:${c.bg};--bg2:${c.bg2};--ink:${c.ink};--muted:${c.muted};--dim:${c.dim};--paper:${c.paper};--paperInk:${c.paperInk};--accent:${c.accent}}</style>
 <script type="application/ld+json">${JSON.stringify(jsonld)}</script>
-<script>history.scrollRestoration='manual';</script>
+<script>history.scrollRestoration='manual';
+/* touch devices (iPad, phones): native scrolling + compositor-only animations. iPadOS reports a Mac UA, so check touch points too. */
+if(matchMedia('(hover:none)').matches||(navigator.maxTouchPoints>1&&/Macintosh|iPad|iPhone|Android/.test(navigator.userAgent)))document.documentElement.classList.add('touch');</script>
 </head><body>
 
 <!-- LOADER: blueprint guides, the F drawn in line, red poured in, then the overhead door rolls up -->
@@ -74,7 +76,7 @@ export const page = (c) => {
 
 <main>
 <!-- HERO -->
-<section class="hero" id="top">
+<div class="hero-wrap" id="heroWrap"><section class="hero" id="top">
   <div class="hero-media" id="heroMedia"><div class="hero-zoom">${img('hero', 'fetchpriority="high"')}</div></div>
   <div class="hero-shade"></div>
   <div class="hero-in" id="heroIn"><div class="wrap">
@@ -88,7 +90,7 @@ export const page = (c) => {
     <span class="scrollcue"><i></i>Scroll</span>
     <span>Wood or steel &middot; Labour-only or turnkey</span>
   </div></div>
-</section>
+</section></div>
 
 <div class="ticker" aria-label="Recent clients and projects"><div class="ticker-k">Built for</div>
   <div class="ticker-track">${[0, 1].map(() => c.ticker.map((t) => `<span>${t}</span>`).join('')).join('')}</div>
@@ -139,7 +141,7 @@ export const page = (c) => {
 <section class="sec" id="work" style="padding-bottom:calc(var(--sec) * .7)">
   <div class="wrap work-head">
     <div><div class="k" data-reveal>${c.work.k}</div><h2 class="h2" data-split>${c.work.h}</h2></div>
-    <div class="hint" data-reveal>Scroll to explore ${arrow}</div>
+    <div class="hint" data-reveal><span><span class="h-d">Scroll</span><span class="h-t">Swipe</span> to explore</span>${arrow}</div>
   </div>
   <div class="hpin" id="hpin"><div class="htrack" id="htrack">
     ${c.work.items.map((w, i) => `<figure class="wp ${tall(w.img) ? 'tall' : 'wide'}"><div class="ph">${img(w.img, 'loading="lazy"')}</div>

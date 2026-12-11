@@ -4,9 +4,14 @@
   const D = document, H = D.documentElement;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fine = matchMedia('(hover:hover) and (pointer:fine)').matches;
-  const lenis = window.__lenis || null;
+  /* html.touch is set in <head> for iPad and phones. There, Safari runs its own scrolling and CSS/WAAPI
+     animations at up to 120Hz but holds scripted frames near 60fps, so anything moved from JS stutters
+     against the page. Touch devices therefore get native scrolling and compositor-driven animation only. */
+  const touch = H.classList.contains('touch');
+  let lenis = window.__lenis || null;
+  if (touch && lenis) { lenis.destroy(); lenis = null; window.__lenis = null; }
   const G = !!(window.gsap && window.ScrollTrigger);
-  if (G) gsap.registerPlugin(ScrollTrigger);
+  if (G) { gsap.registerPlugin(ScrollTrigger); if (touch) ScrollTrigger.config({ ignoreMobileResize: true }); }
   const $ = (s, r) => (r || D).querySelector(s);
   const $$ = (s, r) => [...(r || D).querySelectorAll(s)];
 
@@ -61,7 +66,7 @@
     const t = $(id); if (!t) return;
     e.preventDefault();
     if (lenis) lenis.scrollTo(id === '#top' ? 0 : t, { offset: id === '#top' ? 0 : -60, duration: 1.6 });
-    else t.scrollIntoView({ behavior: 'smooth' });
+    else scrollTo({ top: id === '#top' ? 0 : t.getBoundingClientRect().top + scrollY - 60, behavior: reduce ? 'auto' : 'smooth' });
   }));
 
   /* ---------------- pain statement: words light up with scroll ---------------- */
@@ -77,18 +82,22 @@
   }
 
   if (G && !reduce) {
-    /* ---------------- hero: pinned, the photo frames itself as you leave ---------------- */
-    const hm = $('#heroMedia');
-    gsap.set(hm, { clipPath: 'inset(0% 0% 0% 0% round 0px)' });
-    gsap.timeline({ scrollTrigger: { trigger: '.hero', start: 'top top', end: '+=75%', scrub: 0.6, pin: true, anticipatePin: 1 } })
-      .to(hm, { clipPath: 'inset(9% 5% 9% 5% round 22px)', scale: 0.97, ease: 'none' }, 0)
-      .to('#heroIn', { y: -110, opacity: 0, ease: 'none' }, 0)
-      .to('.hero-foot .wrap', { opacity: 0, ease: 'none' }, 0)
-      .to('.hero-shade', { opacity: 0.35, ease: 'none' }, 0);
+    /* ---------------- hero: pinned, the photo frames itself as you leave ----------------
+       Desktop: GSAP pin + clip-path. Touch: the same move in pure CSS (sticky + scroll-driven
+       transform/opacity, see builder.css), which Safari runs off the main thread. */
+    if (!touch) {
+      const hm = $('#heroMedia');
+      gsap.set(hm, { clipPath: 'inset(0% 0% 0% 0% round 0px)' });
+      gsap.timeline({ scrollTrigger: { trigger: '.hero', start: 'top top', end: '+=75%', scrub: 0.6, pin: true, anticipatePin: 1 } })
+        .to(hm, { clipPath: 'inset(9% 5% 9% 5% round 22px)', scale: 0.97, ease: 'none' }, 0)
+        .to('#heroIn', { y: -110, opacity: 0, ease: 'none' }, 0)
+        .to('.hero-foot .wrap', { opacity: 0, ease: 'none' }, 0)
+        .to('.hero-shade', { opacity: 0.35, ease: 'none' }, 0);
+    }
 
-    /* ---------------- work: horizontal pan, pinned on desktop ---------------- */
+    /* ---------------- work: horizontal pan, pinned on desktop (touch swipes it natively) ---------------- */
     const mm = gsap.matchMedia();
-    mm.add('(min-width: 821px)', () => {
+    if (!touch) mm.add('(min-width: 821px)', () => {
       const track = $('#htrack'), pin = $('#hpin'), prog = $('#hprog');
       const dist = () => Math.max(0, track.scrollWidth - innerWidth);
       gsap.to(track, { x: () => -dist(), ease: 'none',
@@ -106,8 +115,8 @@
     steps.forEach((s, i) => ScrollTrigger.create({ trigger: s, start: 'top 62%', end: 'bottom 62%', onToggle: (self) => { if (self.isActive) setStep(i); } }));
     gsap.to('#procLine', { scaleY: 1, ease: 'none', scrollTrigger: { trigger: '#procSteps', start: 'top 62%', end: 'bottom 62%', scrub: true } });
 
-    /* subtle parallax on the red band mark */
-    gsap.to('.band .fx', { rotate: 6, yPercent: -62, ease: 'none', scrollTrigger: { trigger: '.band', start: 'top bottom', end: 'bottom top', scrub: true } });
+    /* subtle parallax on the red band mark (desktop only: scripted parallax lags native touch scrolling) */
+    if (!touch) gsap.to('.band .fx', { rotate: 6, yPercent: -62, ease: 'none', scrollTrigger: { trigger: '.band', start: 'top bottom', end: 'bottom top', scrub: true } });
   } else {
     $$('#procSteps .step').forEach((s) => s.classList.add('on'));
   }
@@ -138,43 +147,63 @@
     if (G) setTimeout(() => ScrollTrigger.refresh(), 760);
   }));
 
-  /* ---------------- reviews: auto-rotating, draggable, infinite ---------------- */
+  /* ---------------- reviews: auto-rotating, draggable, infinite ----------------
+     The idle drift is a Web Animation, so the browser moves the track on its compositor thread
+     (smooth at 120Hz on iPad, unaffected by scrolling or other script). Only while a finger or the
+     mouse is driving it (drag, fling, arrow nudge) does script take over, then it hands back. */
   (function carousel() {
     const vp = $('#rvVp'), tr = $('#rvTrack'); if (!vp || !tr) return;
     const orig = [...tr.children];
     const gap = () => parseFloat(getComputedStyle(tr).columnGap) || 22;
-    const setWidth = () => orig.reduce((a, c) => a + c.getBoundingClientRect().width + gap(), 0);
-    let setW = setWidth();
-    const copies = Math.max(2, Math.ceil((innerWidth * 2) / setW) + 1);
+    const measure = () => orig.reduce((a, c) => a + c.getBoundingClientRect().width + gap(), 0);
+    let setW = measure();
+    // one extra set covers the loop as long as a set is wider than the screen (it is ~20 cards wide)
+    const copies = Math.max(1, Math.ceil(Math.max(innerWidth, screen.width, screen.height) / setW));
     for (let k = 0; k < copies; k++) orig.forEach((c) => {
       const cl = c.cloneNode(true); cl.setAttribute('aria-hidden', 'true');
       $$('a', cl).forEach((a) => (a.tabIndex = -1)); tr.appendChild(cl);
     });
-    addEventListener('resize', () => { setW = setWidth(); });
 
-    const AUTO = reduce ? 0 : -42; // px per second, leftward
-    let x = 0, v = 0, target = null, dragging = false, hover = false, visible = true, moved = 0, lastX = 0, lastT = 0, prevT = performance.now();
+    const SPEED = 42; // px per second, leftward
+    const dur = () => (setW / SPEED) * 1000;
+    let anim = null, x = 0; // x is the track offset, kept in (-setW, 0]
+    let manual = false, dragging = false, hover = false, visible = false, v = 0, target = null;
+    let moved = 0, lastX = 0, lastT = 0, prevT = 0, raf = 0;
+    const timeFor = (px) => (-px / setW) * dur();
+    const readX = () => { const t = anim.currentTime || 0, d = dur(); return -((t % d) / d) * setW; };
     const wrap = () => {
       if (x <= -setW) { x += setW; if (target !== null) target += setW; }
       if (x > 0) { x -= setW; if (target !== null) target -= setW; }
     };
-    (function tick(t) {
-      const dt = Math.min(64, t - prevT) / 1000; prevT = t;
+    const shouldRun = () => !reduce && !manual && !hover && visible;
+    const sync = () => { if (shouldRun()) { if (anim.playState !== 'running') anim.play(); } else if (anim.playState === 'running') anim.pause(); };
+    function build() {
+      if (anim) anim.cancel();
+      anim = tr.animate([{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(' + (-setW) + 'px,0,0)' }],
+        { duration: dur(), iterations: Infinity, easing: 'linear' });
+      anim.pause(); anim.currentTime = timeFor(x); sync();
+    }
+    build();
+
+    const apply = () => { wrap(); anim.currentTime = timeFor(x); };
+    function takeOver() {
+      if (!manual) { x = readX(); manual = true; anim.pause(); }
+      cancelAnimationFrame(raf); prevT = performance.now(); raf = requestAnimationFrame(step);
+    }
+    function step(t) {
+      const dt = Math.max(0, Math.min(64, t - prevT)) / 1000; prevT = t;
       if (!dragging) {
         if (target !== null) { const d = target - x; x += d * Math.min(1, dt * 7); if (Math.abs(d) < 0.4) { x = target; target = null; } }
-        else {
-          x += v * dt; v *= Math.pow(0.03, dt);
-          if (!hover && visible && Math.abs(v) < 80) x += AUTO * dt;
-        }
+        else { x += v * dt; v *= Math.pow(0.03, dt); }
       }
-      wrap();
-      tr.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0)';
-      requestAnimationFrame(tick);
-    })(prevT);
+      apply();
+      if (!dragging && target === null && Math.abs(v) < 24) { manual = false; sync(); return; } // hand back to the compositor
+      raf = requestAnimationFrame(step);
+    }
 
     vp.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      dragging = true; target = null; v = 0; moved = 0; lastX = e.clientX; lastT = performance.now();
+      takeOver(); dragging = true; target = null; v = 0; moved = 0; lastX = e.clientX; lastT = performance.now();
       vp.setPointerCapture(e.pointerId); vp.classList.add('drag');
     });
     vp.addEventListener('pointermove', (e) => {
@@ -182,18 +211,26 @@
       const now = performance.now(), dx = e.clientX - lastX, dt = Math.max(8, now - lastT);
       x += dx; moved += Math.abs(dx);
       v = v * 0.25 + (dx / dt) * 1000 * 0.75;
-      lastX = e.clientX; lastT = now; wrap();
+      lastX = e.clientX; lastT = now; apply();
     });
     const up = () => { if (!dragging) return; dragging = false; vp.classList.remove('drag'); if (performance.now() - lastT > 90) v = 0; };
     vp.addEventListener('pointerup', up); vp.addEventListener('pointercancel', up); vp.addEventListener('lostpointercapture', up);
     vp.addEventListener('click', (e) => { if (moved > 6) { e.preventDefault(); e.stopPropagation(); } }, true);
     vp.addEventListener('wheel', (e) => {
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); x -= e.deltaX; target = null; v = 0; wrap(); }
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); takeOver(); x -= e.deltaX; target = null; v = 0; apply(); }
     }, { passive: false });
-    if (fine) { vp.addEventListener('mouseenter', () => (hover = true)); vp.addEventListener('mouseleave', () => (hover = false)); }
-    if ('IntersectionObserver' in window) new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(vp);
-    const step = () => orig[0].getBoundingClientRect().width + gap();
-    const nudge = (dir) => { const s = step(); const base = target !== null ? target : x; target = Math.round((base + dir * s) / s) * s; v = 0; };
+    if (fine) {
+      vp.addEventListener('mouseenter', () => { hover = true; sync(); });
+      vp.addEventListener('mouseleave', () => { hover = false; sync(); });
+    }
+    if ('IntersectionObserver' in window) new IntersectionObserver((es) => { visible = es[0].isIntersecting; sync(); }).observe(vp);
+    else { visible = true; sync(); }
+    let rz = 0;
+    addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => {
+      const f = (manual ? x : readX()) / setW; setW = measure(); x = f * setW; build();
+    }, 150); });
+    const stepW = () => orig[0].getBoundingClientRect().width + gap();
+    const nudge = (dir) => { takeOver(); const s = stepW(); const base = target !== null ? target : x; target = Math.round((base + dir * s) / s) * s; v = 0; };
     $('#rvPrev') && $('#rvPrev').addEventListener('click', () => nudge(1));
     $('#rvNext') && $('#rvNext').addEventListener('click', () => nudge(-1));
   })();
@@ -226,15 +263,29 @@
   }
 
   /* ---------------- footer: floating particles over the engine's aurora ---------------- */
-  const fp = $('#fpart');
-  if (fp && !reduce) {
-    for (let i = 0; i < 48; i++) {
-      const p = D.createElement('i'), s = (Math.random() * 3 + 1.2).toFixed(1);
-      p.style.cssText = 'left:' + (Math.random() * 100).toFixed(2) + '%;width:' + s + 'px;height:' + s + 'px;--o:' + (0.3 + Math.random() * 0.6).toFixed(2) +
-        ';--dx:' + ((Math.random() - 0.5) * 90).toFixed(0) + 'px;--h:' + (240 + Math.random() * 460).toFixed(0) + 'px;animation-duration:' + (9 + Math.random() * 12).toFixed(1) +
-        's;animation-delay:-' + (Math.random() * 18).toFixed(1) + 's';
+  const fp = $('#fpart'), fpA = [];
+  if (fp && !reduce && fp.animate) {
+    for (let i = 0, n = touch ? 30 : 48; i < n; i++) {
+      const p = D.createElement('i'), s = (Math.random() * 3 + 1.2).toFixed(1), o = 0.3 + Math.random() * 0.6;
+      const dx = ((Math.random() - 0.5) * 90).toFixed(0), h = (240 + Math.random() * 460).toFixed(0);
+      p.style.cssText = 'left:' + (Math.random() * 100).toFixed(2) + '%;width:' + s + 'px;height:' + s + 'px';
       fp.appendChild(p);
+      fpA.push(p.animate([
+        { transform: 'translate3d(0,0,0)', opacity: 0 },
+        { opacity: o, offset: 0.12 },
+        { opacity: o * 0.6, offset: 0.7 },
+        { transform: 'translate3d(' + dx + 'px,-' + h + 'px,0)', opacity: 0 },
+      ], { duration: (9 + Math.random() * 12) * 1000, delay: -Math.random() * 18000, iterations: Infinity, easing: 'linear' }));
     }
+  }
+
+  /* ---------------- rest looping animations while their section is off screen ---------------- */
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      const off = !e.isIntersecting; e.target.classList.toggle('zz', off); // .zz pauses its CSS loops (builder.css)
+      if (e.target.matches('footer')) fpA.forEach((a) => (off ? a.pause() : a.play()));
+    }), { rootMargin: '200px 0px' });
+    $$('.hero, .ticker, footer.site, #map').forEach((el) => io.observe(el));
   }
 
   addEventListener('load', () => { if (G) ScrollTrigger.refresh(); });
