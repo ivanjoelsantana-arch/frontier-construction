@@ -128,7 +128,7 @@ if(matchMedia('(hover:none)').matches||(navigator.maxTouchPoints>1&&/Macintosh|i
     <p class="std-note" data-reveal>${c.standard.note}</p>
   </div>
   <div class="std-rows">${c.standard.rows.map((r, i) => `
-    <div class="std-row" data-reveal><span class="n">0${i + 1}</span><span class="usual">The usual: <s>${r.usual}</s></span><h3>${r.h}</h3><p>${r.p}</p></div>`).join('')}
+    <div class="std-row" data-reveal><span class="n">0${i + 1}</span><span class="usual">The usual: <span>${r.usual}</span></span><h3>${r.h}</h3><p>${r.p}</p></div>`).join('')}
   </div>
 </div></section>
 

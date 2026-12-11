@@ -191,9 +191,7 @@ section{position:relative}
 .std-row{display:grid;grid-template-columns:76px 1fr;gap:10px 22px;padding:44px 0 46px;border-top:1px solid var(--hair)}
 .std-row .n{font-family:var(--disp);font-stretch:112%;font-weight:600;font-size:15px;letter-spacing:.06em;color:var(--accent);padding-top:12px}
 .usual{grid-column:2;font-size:12px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
-.usual s{position:relative;text-decoration:none;color:var(--muted)}
-.usual s::after{content:"";position:absolute;left:-2px;right:-2px;top:52%;height:2px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .9s .35s var(--ease)}
-.std-row.in .usual s::after{transform:scaleX(1)}
+.usual span{color:var(--muted)}
 .std-row h3{grid-column:2;margin:6px 0 0;font-family:var(--disp);font-stretch:110%;font-weight:600;font-size:clamp(26px,2.7vw,40px);line-height:1.02;letter-spacing:-.02em}
 .std-row p{grid-column:2;margin:12px 0 0;color:var(--muted);max-width:52ch}
 
